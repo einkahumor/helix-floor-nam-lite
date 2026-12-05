@@ -1,3 +1,8 @@
+> ## This project has moved
+> Helix Floor NAM development now lives in **[HX Unbound Floor](https://github.com/Suddl3/hx-unbound-floor)**.
+> **[Use its firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/)**.
+> This repository is no longer maintained; its old builds lack later fixes.
+
 # NAM A2 Lite on the Line 6 Helix Floor
 
 **Neural Amp Modeler (NAM) A2 Lite captures, running as an amp block on a stock Helix Floor (firmware 3.80.0).**
