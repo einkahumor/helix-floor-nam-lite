@@ -216,6 +216,74 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None):
     tcode, ca, cb = (ir_title.build(title_base, [], [pid], 6) if E555 and V555 == "amp" else
                      ir_title.build(title_base, [] if E555 else [pid]))
     put(tcode)
+    if os.environ.get("PHONES_MENU"):                  # Headphones Monitor names (phones_menu_arm.py)
+        import phones_menu_arm
+        phones_menu_arm.apply(im, put, log)
+    listen_table, zero, find, maxidx = None, None, None, None
+    if os.environ.get("LISTEN_TABLE"):                 # the Listen-model table (listen_table_arm.py, test build 25)
+        import listen_table_arm
+        listen_table = listen_table_arm.apply(im, put, log)
+        find, zero = listen_table[0], listen_table[1]
+        maxidx = max(i for _, i in listen_table_arm.rows_of())
+    tbl = {} if zero is None else {"zero": zero}
+    save_guard = None
+    if os.environ.get("SAVE_GUARD"):                   # Key Listen save guard (save_guard_arm.py, test build 15)
+        import save_guard_arm
+        save_guard = save_guard_arm.apply(im, put, log, probe=bool(os.environ.get("HOOK_PROBE")),
+                                          mark=bool(os.environ.get("SAVE_MARK")), **tbl)
+    load_guard = None
+    if os.environ.get("LOAD_GUARD"):                   # Key Listen load guard (load_guard_arm.py, test build 16)
+        import load_guard_arm
+        load_guard = load_guard_arm.apply(im, put, log, mark=bool(os.environ.get("LOAD_MARK")),
+                                          probe=bool(os.environ.get("HOOK_PROBE")), **tbl)
+    flow_guard = None
+    if os.environ.get("FLOW_GUARD"):                   # Key Listen flow guard (flow_guard_arm.py, test build 20)
+        import flow_guard_arm
+        flow_guard = flow_guard_arm.apply(im, put, log, load=bool(os.environ.get("FLOW_LOAD")), **tbl)  # + hook E: build 21
+    clip_guard = None
+    if os.environ.get("CLIP_GUARD"):                   # Key Listen clipboard guard (clip_guard_arm.py, test build 22)
+        import clip_guard_arm
+        clip_guard = clip_guard_arm.apply(im, put, log, **tbl)
+    excl_guard = None
+    if os.environ.get("EXCL_GUARD"):                   # exclusive Key Listen (excl_guard_arm.py, test build 23)
+        import excl_guard_arm
+        excl_guard = excl_guard_arm.apply(im, put, log)
+    notify_guard = None
+    if os.environ.get("NOTIFY_GUARD"):                 # exclusive Key Listen on the change notify (notify_guard_arm.py, test build 24)
+        import notify_guard_arm
+        notify_guard = notify_guard_arm.apply(im, put, log, **({} if find is None else
+                                                                {"find": find, "maxidx": maxidx}))
+    assign_guard = None
+    if os.environ.get("ASSIGN_GUARD"):                 # Key Listen assignments guard, hook S (assign_guard_arm.py, test build 26)
+        import assign_guard_arm
+        assert find is not None and not os.environ.get("EXCL_GUARD"), "hook S needs the table; hook G shares its site"
+        assign_guard = assign_guard_arm.apply(im, put, log, find, maxidx)
+    clear_listen = None
+    if os.environ.get("CLEAR_LISTEN"):                 # Clear Listen, hooks I + J (clear_listen_arm.py, test build 27)
+        import clear_listen_arm
+        assert find is not None, "Clear Listen needs the Listen-model table"
+        clear_listen = clear_listen_arm.apply(im, put, log, find)
+        if os.environ.get("CLEAR_ALL_PANELS"):         # test build 29: every Action panel has page 2
+            clear_listen_arm.apply_all_panels(im, log)
+    listen_warn = None
+    if os.environ.get("LISTEN_WARN"):                  # Key Listen warning, hook K (listen_warn_arm.py, test build 30)
+        import listen_warn_arm
+        assert find is not None and os.environ.get("CLEAR_LISTEN"), "the warning uses Clear Listen's scan and the table"
+        listen_warn = listen_warn_arm.apply(im, put, log, find)
+    listen_out = None
+    if os.environ.get("LISTEN_OUT"):                   # Key Listen Output setting, ID 74 (listen_out_arm.py, test build 31)
+        import listen_out_arm
+        listen_out = listen_out_arm.apply(im, put, log)
+    listen_route = None
+    if os.environ.get("LISTEN_STORE"):                 # Key Listen Output routing, hook W (listen_store_arm.py, test build 32K)
+        import listen_store_arm
+        assert not os.environ.get("LISTEN_ROUTE") and listen_out is not None, "hook W replaces hook R; it sends ID 74"
+        listen_route = ("W",) + listen_store_arm.apply(im, put, log, boot=bool(os.environ.get("LISTEN_BOOT")))  # + hook B (GK32L)
+    assert not os.environ.get("LISTEN_BOOT") or os.environ.get("LISTEN_STORE"), "hook B rides with hook W"
+    if os.environ.get("LISTEN_ROUTE"):                 # Key Listen Output routing, hook R (listen_route_arm.py, test build 32)
+        import listen_route_arm
+        assert listen_warn is not None and listen_out is not None, "hook R chains on hook K and sends ID 74"
+        listen_route = listen_route_arm.apply(im, put, log, listen_warn[0] + listen_warn[1])
     assert CAVE + len(cave) <= CAVE_END, f"cave {len(cave)} bytes, room {CAVE_END - CAVE}"
     # pointers and counts (all in seg2: the file offsets don't move with seg0's growth... they do,
     # so everything is written before the cave is spliced in)
@@ -256,7 +324,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None):
     log.append(f"IR-name title: caves {ca:#x} / {cb:#x} ({len(tcode)} B); sites {ir_title.SITE_A:#x}, "
                f"{ir_title.SITE_B:#x} (via relay {ir_title.RELAY:#x}) for preset id {pid}")
     log.append(f"tables at Table 1 {a1:#x}, Table 2 {a2:#x}, lists " + ", ".join(f"({i // 4},{i % 4}) {v:#x}" for i, _, v in la))
-    return out, pid, log, (a1, a2, la, ca, cb, tcode)
+    return out, pid, log, (a1, a2, la, ca, cb, tcode, save_guard, load_guard, flow_guard, clip_guard, excl_guard, notify_guard,
+                      listen_table, assign_guard, clear_listen, listen_warn, listen_out, listen_route)
 
 
 def verify(e0, src_ni, new_ni, addrs, xeno_ni=None):
@@ -264,7 +333,51 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None):
     code in the cave run through the guard tests' interpreter."""
     n_t1 = 823 if E555 else 824
     im = Image(e0)
-    a1, a2, la, ca, cb, tcode = addrs
+    (a1, a2, la, ca, cb, tcode, save_guard, load_guard, flow_guard, clip_guard, excl_guard, notify_guard,
+     listen_table, assign_guard, clear_listen, listen_warn, listen_out, listen_route) = addrs
+    if os.environ.get("LISTEN_ROUTE"):                 # hook R holds the tick literal and calls hook K
+        import listen_route_arm
+        import listen_warn_arm
+        listen_route_arm.verify(im, *listen_route)
+        assert listen_route[2] == listen_warn[0] + listen_warn[1]
+        code = listen_warn_arm.build(listen_warn[2])[0]
+        assert im.rd(listen_warn[0], len(code)) == code, "hook K's code"
+    elif os.environ.get("LISTEN_STORE"):               # hook W on the store write; the tick literal stays hook K's
+        import listen_store_arm
+        assert listen_route[0] == "W"
+        assert listen_store_arm.verify(im, *listen_route[1:]) == bool(os.environ.get("LISTEN_BOOT")), "hook B"
+        if os.environ.get("LISTEN_WARN"):
+            import listen_warn_arm
+            listen_warn_arm.verify(im, *listen_warn)
+    else:
+        assert listen_route is None
+        if os.environ.get("LISTEN_WARN"):
+            import listen_warn_arm
+            listen_warn_arm.verify(im, *listen_warn)
+    if not os.environ.get("LISTEN_WARN"):
+        assert listen_warn is None
+    if os.environ.get("LISTEN_OUT"):
+        import listen_out_arm
+        listen_out_arm.verify(im, *listen_out)
+    else:
+        assert listen_out is None
+    if os.environ.get("CLEAR_LISTEN"):
+        import clear_listen_arm
+        clear_listen_arm.verify(im, *clear_listen)
+        if os.environ.get("CLEAR_ALL_PANELS"):
+            clear_listen_arm.verify_all_panels(im)
+    else:
+        assert clear_listen is None
+    if os.environ.get("ASSIGN_GUARD"):
+        import assign_guard_arm
+        assign_guard_arm.verify(im, *assign_guard)
+    else:
+        assert assign_guard is None
+    if os.environ.get("LISTEN_TABLE"):
+        import listen_table_arm
+        listen_table_arm.verify(im, *listen_table)
+    else:
+        assert listen_table is None
     for va, b in ir_title.site_patches(ca, cb).items():
         assert im.rd(va, len(b)) == b
     assert im.rd(ca, len(tcode)) == tcode
@@ -287,6 +400,39 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None):
                                                          for k in range(cnt)] for idx, cnt, va in la)
     assert im.rd(arm_guards.TRAMP, 8) == arm_guards.tramp_bytes()
     assert im.rd(CAVE, len(arm_guards.build().assemble())) == arm_guards.build().assemble()
+    if os.environ.get("PHONES_MENU"):
+        import phones_menu_arm
+        phones_menu_arm.verify(im)
+    if os.environ.get("SAVE_GUARD"):
+        import save_guard_arm
+        save_guard_arm.verify(im, *save_guard)
+    else:
+        assert save_guard is None
+    if os.environ.get("LOAD_GUARD"):
+        import load_guard_arm
+        load_guard_arm.verify(im, *load_guard)
+    else:
+        assert load_guard is None
+    if os.environ.get("FLOW_GUARD"):
+        import flow_guard_arm
+        flow_guard_arm.verify(im, *flow_guard)
+    else:
+        assert flow_guard is None
+    if os.environ.get("CLIP_GUARD"):
+        import clip_guard_arm
+        clip_guard_arm.verify(im, *clip_guard)
+    else:
+        assert clip_guard is None
+    if os.environ.get("EXCL_GUARD"):
+        import excl_guard_arm
+        excl_guard_arm.verify(im, *excl_guard)
+    else:
+        assert excl_guard is None
+    if os.environ.get("NOTIFY_GUARD"):
+        import notify_guard_arm
+        notify_guard_arm.verify(im, *notify_guard)
+    else:
+        assert notify_guard is None
     return "read back: pointers, counts, new rows, trampoline and HOOK bytes as built"
 
 
