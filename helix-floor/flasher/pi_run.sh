@@ -4,7 +4,12 @@
 #
 #   flasher/pi_run.sh probe --yes
 #   flasher/pi_run.sh flash build/<file>.hxf --md5 <first 6 of its MD5>
+#   flasher/pi_run.sh settings [--check] # only the settings step below (--check: read, write nothing)
 #   flasher/pi_run.sh --watch            # follow the newest run again (after reconnecting)
+#
+# Before `flash`, flasher/pi_settings.py puts Headphones Monitor back to 1..3 and Key Listen Output back to Phones
+# (through Fretwire's tool, as HX Edit would; the flash itself is unchanged) and stops if a write doesn't take; a unit
+# already in update mode is flashed without it. After a good flash it reads both again. PI_RUN_SETTINGS=0 skips it.
 #
 # For the run it stops the services that use the unit's USB (ToneRelay's hxbridge-usb or Fretwire's fretwire-serve holds interface 0;
 # PiPedal streams audio through the unit; every flash so far ran with audio idle) and starts again the ones
@@ -43,8 +48,30 @@ setsid nohup bash -c '
         sudo -n systemctl stop $stopped || { echo "could not stop$stopped (sudo); nothing was run"; exit 1; }
         sleep 2
     fi
-    ../.venv/bin/python -u flasher/cli.py "$@" < /dev/null
-    rc=$?
+    if [ "$1" = "settings" ]; then
+        shift
+        ../.venv/bin/python -u flasher/pi_settings.py "$@" < /dev/null
+        rc=$?
+    else
+        go=1
+        if [ "$1" = "flash" ] && [ "${PI_RUN_SETTINGS:-1}" != "0" ]; then
+            ../.venv/bin/python -u flasher/pi_settings.py < /dev/null
+            src=$?
+            case $src in
+                0) ;;
+                2) echo "settings: not reset (the unit is not in normal mode); the flash goes on" ;;
+                *) echo "settings: not reset (exit $src): nothing was flashed (PI_RUN_SETTINGS=0 flashes without it)"
+                   go=0; rc=$src ;;
+            esac
+        fi
+        if [ $go = 1 ]; then
+            ../.venv/bin/python -u flasher/cli.py "$@" < /dev/null
+            rc=$?
+            if [ $rc = 0 ] && [ "$1" = "flash" ] && [ "${PI_RUN_SETTINGS:-1}" != "0" ]; then
+                ../.venv/bin/python -u flasher/pi_settings.py --check --after < /dev/null
+            fi
+        fi
+    fi
     if [ -n "$stopped" ]; then
         sleep 5
         echo "starting again:$stopped"

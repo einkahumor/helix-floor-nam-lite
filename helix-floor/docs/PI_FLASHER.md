@@ -55,6 +55,8 @@ from complete recordings of GK32J, GK32K (normal and update mode) and stock.
 6. **Recovery is always the Line 6 Updater**: footswitches 6 + 12 at power-on, then the Updater in Offline Mode.
    The flasher never touches anything that would take that away (rule 2).
 7. Headphones Monitor back to 1..3 before installing other firmware (unchanged project rule; the flasher reminds).
+   From the Pi, `pi_run.sh flash` does it itself, and Key Listen Output back to Phones too ("Settings before a
+   flash" below); the flash protocol (rule 1) is unchanged.
 
 ## Step 3: the read-only probe (owner runs it)
 
@@ -312,6 +314,36 @@ cd ~/Code/helix-floor-nam-lite/helix-floor && flasher/pi_sync.sh build/Helix_Flo
 ssh -t user@pi.local 'cd helix-floor-nam-lite/helix-floor && flasher/pi_run.sh probe --yes'
 ssh -t user@pi.local 'cd helix-floor-nam-lite/helix-floor && flasher/pi_run.sh flash build/Helix_Floor_v3.80.0_NAM2_PHONESMENU_GATEKEY32K_TEST_GK32K.hxf --md5 a5d8aa'
 ```
+
+## Settings before a flash (Pi, 2026-12-16)
+
+Owner, 2026-12-16: "make the flasher on the Pi change Phones Listen setting to 1-3 and possibly other settings that
+I've been asked to verify before every flash"; approved the same day. The two settings only our builds give extra
+values to:
+
+| Setting | Id | Stock | Ours | Before a flash |
+|---|---|---|---|---|
+| Headphones Monitor (`phonesSelect`) | 158 | 1 Multi, 2 1/4", 3 XLR | 4..7 + Return 3/4, 8..11 + Digital In | 4..11 -> the stock value with the same main output (Multi / 1/4" / XLR); Return 3/4 or Digital In alone and anything else outside 1..3 -> 1 |
+| Key Listen Output | 120 | unused, default 1 | 1 Phones .. 4 | anything but 1 -> 1 (Phones) |
+
+- **`flasher/pi_settings.py`**, run by `pi_run.sh` before `flash` with the Pi's services already stopped: reads
+  both through Fretwire's tool on the Pi (`~/fretwire/target/release/fretwire setting-get` / `setting-set`, the
+  setting messages HX Edit sends, op 24 / 25), writes only what is outside the stock values, reads them back,
+  waits 5 s so the unit stores them, and logs old -> new (set them again on the new build if wanted). A value that
+  isn't a whole number (stock's own on / off for 120) or a setting the unit doesn't have is left alone.
+- **Stops the flash** (nothing flashed) when a write doesn't read back, or Fretwire's tool is missing. A unit that
+  doesn't answer in normal mode (not connected, or already in update mode) is flashed without it. For a recovery
+  flash of a unit **already in update mode**, start it with `PI_RUN_SETTINGS=0` so no other program talks to it.
+- **After a good flash** it reads both again (`--check --after`, writes nothing): the log shows what the new
+  firmware reads, which also shows the reset was stored.
+- `flasher/pi_run.sh settings [--check]`: only this step (with the services stopped and started again).
+- HX Edit needs no step on the Pi: the unit's one USB port is the Pi's then (owner, 2026-12-16).
+- **Checks (2026-12-16):** `flasher/settings_test.py` (a stand-in for Fretwire's tool: every Headphones Monitor
+  value, Key Listen Output, `--check`, no setting 120, an on / off 120, a write that doesn't take, a unit not in
+  normal mode, no tool): 27 cases PASS on the Mac and the Pi. `pi_run.sh flash` on the Pi with the stand-in and a
+  missing file: resets then goes on to the flasher (which refused: PiPedal streaming, nothing sent); a write that
+  doesn't take: "nothing was flashed"; no unit in normal mode: goes on. Live, read-only: `pi_run.sh settings
+  --check` on HGT1: 158 = 1 (Multi), 120 = 1 (Phones), both stock, nothing written. **Not yet live: a write.**
 
 ## Parts (each its own module, so it can be reused or left out)
 
