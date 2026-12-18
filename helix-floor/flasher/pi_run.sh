@@ -10,6 +10,9 @@
 # Before `flash`, flasher/pi_settings.py puts Headphones Monitor back to 1..3 and Key Listen Output back to Phones
 # (through Fretwire's tool, as HX Edit would; the flash itself is unchanged) and stops if a write doesn't take; a unit
 # already in update mode is flashed without it. After a good flash it reads both again. PI_RUN_SETTINGS=0 skips it.
+# After a good flash it then runs the unit checks' suite R (read-only: nothing pressed or written; ~/floor-ce/unit_check.py,
+# UNIT_CHECK=... elsewhere), expecting the tag from the file name (Helix_Floor_<feature>_<TAG>.hxf); the report goes to
+# captures/checks-<date>-<time>/. A failed check is reported but doesn't change the exit code. PI_RUN_CHECKS=0 skips it.
 #
 # For the run it stops the services that use the unit's USB (ToneRelay's hxbridge-usb or Fretwire's fretwire-serve holds interface 0;
 # PiPedal streams audio through the unit; every flash so far ran with audio idle) and starts again the ones
@@ -27,7 +30,7 @@ if [ "${1:-}" = "--watch" ]; then
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then tail -n +1 -f --pid="$pid" "$out"; else cat "$out"; fi
     exit 0
 fi
-[ $# -ge 1 ] || { sed -n 2,12p "$0"; exit 1; }
+[ $# -ge 1 ] || { sed -n 2,15p "$0"; exit 1; }
 
 if pgrep -f "flasher/cli.py" >/dev/null; then
     echo "A flasher run is already going: flasher/pi_run.sh --watch"
@@ -69,6 +72,26 @@ setsid nohup bash -c '
             rc=$?
             if [ $rc = 0 ] && [ "$1" = "flash" ] && [ "${PI_RUN_SETTINGS:-1}" != "0" ]; then
                 ../.venv/bin/python -u flasher/pi_settings.py --check --after < /dev/null
+            fi
+            if [ $rc = 0 ] && [ "$1" = "flash" ] && [ "${PI_RUN_CHECKS:-1}" != "0" ]; then
+                uc="${UNIT_CHECK:-$HOME/floor-ce/unit_check.py}"
+                ucpy="$(dirname "$uc")/.venv/bin/python"
+                if [ -f "$uc" ] && [ -x "$ucpy" ]; then
+                    tagarg=""
+                    tag=$(basename "$2" .hxf | sed -n "s/^Helix_Floor_.*_\([A-Za-z0-9]*\)$/\1/p")
+                    [ -n "$tag" ] && tagarg="--expect-tag $tag"
+                    ucout="$PWD/captures/checks-$(date +%Y%m%d-%H%M%S)"
+                    echo "unit checks: suite R (read-only)${tag:+, expecting tag $tag}; report $ucout/report.md"
+                    sleep 10
+                    UNIT_CHECK_SERVICES="" "$ucpy" -u "$uc" run --suite R $tagarg --out "$ucout" < /dev/null
+                    case $? in
+                        0) echo "unit checks: PASSED (suite R)" ;;
+                        2) echo "unit checks: the unit did not answer" ;;
+                        *) echo "unit checks: FAILED (suite R): see $ucout/report.md" ;;
+                    esac
+                else
+                    echo "unit checks: skipped ($uc or its .venv not found)"
+                fi
             fi
         fi
     fi
