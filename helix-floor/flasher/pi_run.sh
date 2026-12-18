@@ -11,7 +11,8 @@
 # (through Fretwire's tool, as HX Edit would; the flash itself is unchanged) and stops if a write doesn't take; a unit
 # already in update mode is flashed without it. After a good flash it reads both again. PI_RUN_SETTINGS=0 skips it.
 # After a good flash it then runs the unit checks' suite R (read-only: nothing pressed or written; ~/floor-ce/unit_check.py,
-# UNIT_CHECK=... elsewhere), expecting the tag from the file name (Helix_Floor_<feature>_<TAG>.hxf); the report goes to
+# UNIT_CHECK=... elsewhere), expecting the tag from the file name (Helix_Floor_<feature>_<TAG>.hxf; stock
+# 3.80.0, by its MD5, or a name without a tag skips them: they need the build's screen mirror and peek); the report goes to
 # captures/checks-<date>-<time>/. A failed check is reported but doesn't change the exit code. PI_RUN_CHECKS=0 skips it.
 #
 # For the run it stops the services that use the unit's USB (ToneRelay's hxbridge-usb or Fretwire's fretwire-serve holds interface 0;
@@ -30,7 +31,7 @@ if [ "${1:-}" = "--watch" ]; then
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then tail -n +1 -f --pid="$pid" "$out"; else cat "$out"; fi
     exit 0
 fi
-[ $# -ge 1 ] || { sed -n 2,15p "$0"; exit 1; }
+[ $# -ge 1 ] || { sed -n 2,16p "$0"; exit 1; }
 
 if pgrep -f "flasher/cli.py" >/dev/null; then
     echo "A flasher run is already going: flasher/pi_run.sh --watch"
@@ -76,14 +77,17 @@ setsid nohup bash -c '
             if [ $rc = 0 ] && [ "$1" = "flash" ] && [ "${PI_RUN_CHECKS:-1}" != "0" ]; then
                 uc="${UNIT_CHECK:-$HOME/floor-ce/unit_check.py}"
                 ucpy="$(dirname "$uc")/.venv/bin/python"
-                if [ -f "$uc" ] && [ -x "$ucpy" ]; then
-                    tagarg=""
-                    tag=$(basename "$2" .hxf | sed -n "s/^Helix_Floor_.*_\([A-Za-z0-9]*\)$/\1/p")
-                    [ -n "$tag" ] && tagarg="--expect-tag $tag"
+                tag=$(basename "$2" .hxf | sed -n "s/^Helix_Floor_.*_\([A-Za-z0-9]*\)$/\1/p")
+                stock=$(sed -n "s/^STOCK_MD5 = \"\([0-9a-f]*\)\".*/\1/p" flasher/cli.py)
+                if [ -n "$stock" ] && [ "$(md5sum < "$2" | cut -c1-32)" = "$stock" ]; then
+                    echo "unit checks: skipped (stock 3.80.0: the checks need the screen mirror and peek of an HX Unbound build)"
+                elif [ -z "$tag" ]; then
+                    echo "unit checks: skipped (no tag in the file name: Helix_Floor_<feature>_<TAG>.hxf)"
+                elif [ -f "$uc" ] && [ -x "$ucpy" ]; then
                     ucout="$PWD/captures/checks-$(date +%Y%m%d-%H%M%S)"
-                    echo "unit checks: suite R (read-only)${tag:+, expecting tag $tag}; report $ucout/report.md"
+                    echo "unit checks: suite R (read-only), expecting tag $tag; report $ucout/report.md"
                     sleep 10
-                    UNIT_CHECK_SERVICES="" "$ucpy" -u "$uc" run --suite R $tagarg --out "$ucout" < /dev/null
+                    UNIT_CHECK_SERVICES="" "$ucpy" -u "$uc" run --suite R --expect-tag "$tag" --out "$ucout" < /dev/null
                     case $? in
                         0) echo "unit checks: PASSED (suite R)" ;;
                         2) echo "unit checks: the unit did not answer" ;;
