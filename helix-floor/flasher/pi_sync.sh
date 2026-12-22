@@ -8,7 +8,18 @@
 # Never copies recordings (captures/ hold firmware) or anything else. PI=user@host overrides the target.
 set -eu
 cd "$(dirname "$0")/.."
-PI=${PI:-user@pi.local}
+# Which host: PI if set; else the first of PI_HOSTS that answers, so the same command works at the studio and from
+# away. PI_HOSTS is in ~/.config/helix-pi.env, outside git, one line: PI_HOSTS="user@pi.local user@pi-vpn-name"
+pi_up() { ssh -o BatchMode=yes -o ConnectTimeout=6 "$1" true 2>/dev/null; }
+if [ -z "${PI:-}" ]; then
+    CONF=$HOME/.config/helix-pi.env
+    if [ -z "${PI_HOSTS:-}" ] && [ -f "$CONF" ]; then . "$CONF"; fi
+    [ -n "${PI_HOSTS:-}" ] || { echo "No Pi set: put PI_HOSTS=\"user@host ...\" in $CONF, or set PI=[user@]host" >&2; exit 1; }
+    for h in $PI_HOSTS; do
+        if pi_up "$h"; then PI=$h; break; fi
+    done
+    [ -n "${PI:-}" ] || { echo "Pi not reachable (tried the PI_HOSTS in $CONF); set PI=[user@]host" >&2; exit 1; }
+fi
 DEST=helix-floor-nam-lite/helix-floor
 ssh "$PI" "mkdir -p $DEST/flasher $DEST/floor $DEST/build $DEST/captures helix-floor-nam-lite/tools"
 rsync -t flasher/*.py flasher/pi_run.sh "$PI:$DEST/flasher/"
