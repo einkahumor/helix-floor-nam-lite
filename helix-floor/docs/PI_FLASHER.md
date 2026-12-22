@@ -1,6 +1,6 @@
 # Command-line flasher (Pi): design (2026-12-04)
 
-Status (2026-12-06): **steps 0..8 PASSED**. Step 8: GK32K over GK32K from the Pi (`pi.local`, Pi 5,
+Status (2026-12-06): **steps 0..8 PASSED**. Step 8: GK32K over GK32K from the Pi (Pi 5,
 Debian 12, Python 3.11) in **17.7 min** (Mac 38.3, Updater ~43), unit back and answering (section "Step 8" below).
 Status (2026-12-04): **steps 0..7 PASSED** on this Mac: our flasher installed stock over stock (step 6) and
 GK32K over stock (step 7), each matching the plan message for message; step 8 (the Pi) is next. Earlier status
@@ -265,7 +265,7 @@ the next flash to take about as long as the Updater (~41 min).
 
 ## Step 8: the Pi (set up 2026-12-06; the owner runs the flash)
 
-The Pi `pi.local` (Pi 5, Debian 12 bookworm, aarch64, Python 3.11) stays plugged into the Floor. Layout
+The Pi (Pi 5, Debian 12 bookworm, aarch64, Python 3.11) stays plugged into the Floor. Layout
 there as on the Mac: `~/helix-floor-nam-lite/helix-floor/{flasher,floor/upstream.py,build/*.log}`,
 `~/helix-floor-nam-lite/tools/{hxf,l6ia}.py`, venv `~/helix-floor-nam-lite/.venv` (pyusb 1.2.1, numpy).
 
@@ -311,8 +311,8 @@ Owner's commands (step 8): copy GK32K to the Pi, then on the Pi a probe, then th
 
 ```bash
 cd ~/Code/helix-floor-nam-lite/helix-floor && flasher/pi_sync.sh build/Helix_Floor_v3.80.0_NAM2_PHONESMENU_GATEKEY32K_TEST_GK32K.hxf
-ssh -t user@pi.local 'cd helix-floor-nam-lite/helix-floor && flasher/pi_run.sh probe --yes'
-ssh -t user@pi.local 'cd helix-floor-nam-lite/helix-floor && flasher/pi_run.sh flash build/Helix_Floor_v3.80.0_NAM2_PHONESMENU_GATEKEY32K_TEST_GK32K.hxf --md5 a5d8aa'
+ssh -t <user>@<pi> 'cd helix-floor-nam-lite/helix-floor && flasher/pi_run.sh probe --yes'
+ssh -t <user>@<pi> 'cd helix-floor-nam-lite/helix-floor && flasher/pi_run.sh flash build/Helix_Floor_v3.80.0_NAM2_PHONESMENU_GATEKEY32K_TEST_GK32K.hxf --md5 a5d8aa'
 ```
 
 ## Settings before a flash (Pi, 2026-12-16)
