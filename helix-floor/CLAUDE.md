@@ -17,8 +17,6 @@ Low Cut / High Cut on the key. The unit is real hardware and there is only one.
 - DSP code: set every M register you use (stock primitives change M6 / M14; GK32H). Don't add DM words to DSP1 members (one more word at a read failed with -33; GK32G).
 - Check stock bytes before replacing them. Every build runs the SHARC simulator checks (the build does this).
 - Never share or commit built `.hxf` / `.l6ia` files or any Line 6 data (`.gitignore` covers them).
-- **Do not commit** until the owner decides between a fork and contributing upstream
-  (eventually `Suddl3/hx-unbound-floor`).
 
 ## Build
 
